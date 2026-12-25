@@ -29,6 +29,7 @@ void *multi_canvas_create(obs_data_t *settings, obs_source_t *source)
 void multi_canvas_destroy(void *data)
 {
 	struct multi_canvas_info *mc = data;
+	obs_enter_graphics();
 	da_free(mc->canvas);
 	da_free(mc->widths);
 	da_free(mc->heights);
@@ -36,6 +37,7 @@ void multi_canvas_destroy(void *data)
 		gs_texrender_destroy(mc->renders.array[i]);
 	}
 	da_free(mc->renders);
+	obs_leave_graphics();
 	bfree(data);
 }
 
@@ -59,21 +61,7 @@ static void multi_canvas_video_render(void *data, gs_effect_t *effect)
 {
 	struct multi_canvas_info *mc = data;
 	gs_matrix_push();
-	for (uint32_t i = 0; i < MAX_CHANNELS; i++) {
-		obs_source_t *s = obs_get_output_source(i);
-		if (!s)
-			continue;
-		if (obs_source_removed(s)) {
-			obs_source_release(s);
-			continue;
-		}
-		gs_matrix_push();
-		gs_blend_state_push();
-		obs_source_video_render(s);
-		gs_blend_state_pop();
-		gs_matrix_pop();
-		obs_source_release(s);
-	}
+	obs_render_main_texture();
 
 	struct obs_video_info ovi;
 	obs_get_video_info(&ovi);
@@ -160,6 +148,8 @@ void multi_canvas_source_add_canvas(void *data, obs_canvas_t *canvas, uint32_t w
 		if (mc->canvas.array[i] == canvas)
 			return;
 	}
+	/* The render thread iterates these arrays: only change them while holding the graphics lock */
+	obs_enter_graphics();
 	da_push_back(mc->widths, &width);
 	da_push_back(mc->heights, &height);
 	da_push_back(mc->canvas, &canvas);
@@ -167,11 +157,13 @@ void multi_canvas_source_add_canvas(void *data, obs_canvas_t *canvas, uint32_t w
 	da_push_back(mc->renders, &render);
 
 	multi_canvas_update_size(mc);
+	obs_leave_graphics();
 }
 
 void multi_canvas_source_remove_canvas(void *data, obs_canvas_t *canvas)
 {
 	struct multi_canvas_info *mc = data;
+	obs_enter_graphics();
 	for (size_t i = 0; i < mc->canvas.num; i++) {
 		if (mc->canvas.array[i] == canvas) {
 			gs_texrender_destroy(mc->renders.array[i]);
@@ -183,6 +175,7 @@ void multi_canvas_source_remove_canvas(void *data, obs_canvas_t *canvas)
 		}
 	}
 	multi_canvas_update_size(mc);
+	obs_leave_graphics();
 }
 
 struct obs_source_info multi_canvas_source = {

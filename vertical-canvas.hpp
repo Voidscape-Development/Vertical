@@ -142,7 +142,10 @@ private:
 	matrix4 invGroupTransform{};
 	bool clearing = false;
 	bool switching = false;
-	obs_scene_t *scene = nullptr;
+	OBSScene scene;
+	bool canvas_idle = false;
+	bool overflowSelectionHidden = false;
+	bool overflowAlwaysVisible = false;
 	obs_canvas_t *canvas = nullptr;
 	obs_canvas_t *multiCanvas = nullptr;
 	video_t *multiCanvasVideo = nullptr;
@@ -339,6 +342,8 @@ private:
 	void TryRemux(QString path);
 	void StartStreamOutput(std::vector<StreamServer>::iterator it);
 	void CreateStreamOutput(std::vector<StreamServer>::iterator it);
+	void SetStreamEncoders(std::vector<StreamServer>::iterator it);
+	bool CanvasInUse();
 
 	void StreamButtonMultiMenu(QMenu *menu);
 
@@ -457,7 +462,12 @@ public:
 	CanvasScenesDock *GetScenesDock();
 	inline uint32_t GetCanvasWidth() const { return canvas_width; }
 	inline uint32_t GetCanvasHeight() const { return canvas_height; }
-	inline video_t *GetVideo() const { return obs_canvas_get_video(canvas); }
+	void RestoreCanvasSource();
+	inline video_t *GetVideo()
+	{
+		RestoreCanvasSource();
+		return obs_canvas_get_video(canvas);
+	}
 	inline QString GetScene() const { return currentSceneName; }
 	bool LoadStreamOutputs(obs_data_array_t *outputs);
 	obs_data_array_t *SaveStreamOutputs();
