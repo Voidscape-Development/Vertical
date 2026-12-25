@@ -17,8 +17,6 @@
 #include <QRadioButton>
 #include <QPlainTextEdit>
 #include <QCompleter>
-#include <QDesktopServices>
-#include <QUrl>
 
 #include "hotkey-edit.hpp"
 #include "obs-module.h"
@@ -45,14 +43,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	listwidgetitem = new QListWidgetItem(listWidget);
 	listwidgetitem->setIcon(QIcon(QString::fromUtf8(":/settings/images/settings/output.svg")));
 	listwidgetitem->setText(QString::fromUtf8(obs_module_text("Recording")));
-
-	listwidgetitem = new QListWidgetItem(listWidget);
-	listwidgetitem->setIcon(canvasDock->GetIconFromType(OBS_ICON_TYPE_UNKNOWN));
-	listwidgetitem->setText(QString::fromUtf8(obs_module_text("Help")));
-
-	listwidgetitem = new QListWidgetItem(listWidget);
-	listwidgetitem->setIcon(QIcon(QString::fromUtf8(":/aitum/media/aitum.png")));
-	listwidgetitem->setText(QString::fromUtf8(obs_module_text("SupportButton")));
 
 	listWidget->setCurrentRow(0);
 	listWidget->setSpacing(1);
@@ -86,34 +76,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	scrollArea->setFrameShape(QFrame::NoFrame);
 	settingsPages->addWidget(scrollArea);
 
-	auto helpPage = new QWidget;
-	scrollArea = new QScrollArea;
-	scrollArea->setWidget(helpPage);
-	scrollArea->setWidgetResizable(true);
-	scrollArea->setLineWidth(0);
-	scrollArea->setFrameShape(QFrame::NoFrame);
-	settingsPages->addWidget(scrollArea);
-
-	// Support page
-	QWidget *supportPage = new QWidget;
-	auto supportPageLayout = new QVBoxLayout;
-	supportPage->setLayout(supportPageLayout);
-
-	auto supportInfoBox = new QGroupBox(QString::fromUtf8(obs_module_text("SupportTitle")));
-	supportInfoBox->setStyleSheet("padding-top: 12px");
-	auto supportLayout = new QVBoxLayout;
-	supportInfoBox->setLayout(supportLayout);
-
-	auto supportLabel = new QLabel(QString::fromUtf8(obs_module_text("SupportText")));
-	supportLabel->setStyleSheet("font-size: 14px");
-	supportLabel->setWordWrap(true);
-	supportLabel->setTextFormat(Qt::RichText);
-	supportLabel->setOpenExternalLinks(true);
-	supportLayout->addWidget(supportLabel, 1);
-	supportPageLayout->addWidget(supportInfoBox, 1, Qt::AlignTop);
-
-	settingsPages->addWidget(supportPage);
-
 	connect(listWidget, &QListWidget::currentRowChanged, settingsPages, &QStackedWidget::setCurrentIndex);
 
 	auto generalGroup = new QGroupBox;
@@ -130,10 +92,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	auto general_title = new QLabel(QString::fromUtf8(obs_module_text("General")));
 	general_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	general_title_layout->addWidget(general_title, 0, Qt::AlignLeft);
-	auto guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-general-settings\">") +
-				     QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	guide_link->setOpenExternalLinks(true);
-	general_title_layout->addWidget(guide_link, 0, Qt::AlignRight);
 
 	generalLayout->addRow(general_title_layout);
 
@@ -187,10 +145,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	auto backtrack_title = new QLabel(QString::fromUtf8(obs_module_text("Backtrack")));
 	backtrack_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	backtrack_title_layout->addWidget(backtrack_title, 0, Qt::AlignLeft);
-	guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-backtrack-settings\">") +
-				QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	guide_link->setOpenExternalLinks(true);
-	backtrack_title_layout->addWidget(guide_link, 0, Qt::AlignRight);
 
 	backtrackLayout->addRow(backtrack_title_layout);
 
@@ -319,10 +273,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	auto streaming_title = new QLabel(QString::fromUtf8(obs_module_text("Streaming")));
 	streaming_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	streaming_title_layout->addWidget(streaming_title, 0, Qt::AlignLeft);
-	guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-streaming-settings\">") +
-				QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	guide_link->setOpenExternalLinks(true);
-	streaming_title_layout->addWidget(guide_link, 0, Qt::AlignRight);
 
 	streamingLayout->addRow(streaming_title_layout);
 
@@ -572,10 +522,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	auto record_title = new QLabel(QString::fromUtf8(obs_module_text("Recording")));
 	record_title->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
 	record_title_layout->addWidget(record_title, 0, Qt::AlignLeft);
-	guide_link = new QLabel(QString::fromUtf8("<a href=\"https://l.aitum.tv/vh-recording-settings\">") +
-				QString::fromUtf8(obs_module_text("ViewGuide")) + QString::fromUtf8("</a>"));
-	guide_link->setOpenExternalLinks(true);
-	record_title_layout->addWidget(guide_link, 0, Qt::AlignRight);
 
 	recordLayout->addRow(record_title_layout);
 
@@ -886,62 +832,6 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 	vb->addStretch();
 	recordingPage->setLayout(vb);
 
-	// HELP PAGE
-	auto helpButtonGroup = new QWidget();
-	auto helpButtonGroupLayout = new QVBoxLayout();
-	helpButtonGroupLayout->setContentsMargins(0, 0, 0, 0);
-
-	helpButtonGroupLayout->setSpacing(5);
-	helpButtonGroup->setLayout(helpButtonGroupLayout);
-
-	// intro text
-	auto helpTitle = new QLabel;
-	helpTitle->setText(QString::fromUtf8(obs_module_text("Help")));
-	helpTitle->setStyleSheet(QString::fromUtf8("font-weight: bold;"));
-	helpButtonGroupLayout->addWidget(helpTitle);
-
-	// intro desc
-	auto introDesc = new QLabel;
-	introDesc->setText(QString::fromUtf8(obs_module_text("HelpIntro")));
-
-	helpButtonGroupLayout->addWidget(introDesc);
-
-	// troubleshooter button
-	auto tsButton = new QPushButton;
-	tsButton->setObjectName(QStringLiteral("tsButton"));
-	tsButton->setCheckable(false);
-	tsButton->setText(QString::fromUtf8(obs_module_text("HelpTroubleshooterButton")));
-
-	connect(tsButton, &QPushButton::clicked, [] { QDesktopServices::openUrl(QUrl("https://l.aitum.tv/vh-ts")); });
-
-	helpButtonGroupLayout->addWidget(tsButton);
-
-	// guides button
-	auto guideButton = new QPushButton;
-	guideButton->setObjectName(QStringLiteral("guideButton"));
-	guideButton->setCheckable(false);
-	guideButton->setText(QString::fromUtf8(obs_module_text("HelpGuideButton")));
-
-	connect(guideButton, &QPushButton::clicked, [] { QDesktopServices::openUrl(QUrl("https://l.aitum.tv/vh-guides")); });
-
-	helpButtonGroupLayout->addWidget(guideButton);
-
-	// discord button
-	auto discordButton = new QPushButton;
-	discordButton->setObjectName(QStringLiteral("discordButton"));
-	discordButton->setCheckable(false);
-	discordButton->setText(QString::fromUtf8(obs_module_text("HelpDiscordButton")));
-
-	connect(discordButton, &QPushButton::clicked, [] { QDesktopServices::openUrl(QUrl("https://aitum.tv/discord")); });
-
-	helpButtonGroupLayout->addWidget(discordButton);
-
-	vb = new QVBoxLayout;
-	vb->setContentsMargins(0, 0, 0, 0);
-	vb->addWidget(helpButtonGroup);
-	vb->addStretch();
-	helpPage->setLayout(vb);
-
 	QPushButton *okButton = new QPushButton(QString::fromUtf8(obs_frontend_get_locale_string("OK")));
 	connect(okButton, &QPushButton::clicked, [this] {
 		SaveSettings();
@@ -958,20 +848,10 @@ OBSBasicSettings::OBSBasicSettings(CanvasDock *canvas_dock, QMainWindow *parent)
 
 	QHBoxLayout *bottomLayout = new QHBoxLayout;
 	const auto version =
-		new QLabel(QString::fromUtf8(obs_module_text("Version")) + " " + QString::fromUtf8(PROJECT_VERSION) + " " +
-			   QString::fromUtf8(obs_module_text("MadeBy")) + " <a href=\"https://aitum.tv\">Aitum</a>");
-	version->setOpenExternalLinks(true);
+		new QLabel(QString::fromUtf8(obs_module_text("Version")) + " " + QString::fromUtf8(PROJECT_VERSION));
 	version->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
 
-	newVersion = new QLabel;
-	newVersion->setProperty("themeID", "warning");
-	button->setProperty("class", "text-warning");
-	newVersion->setVisible(false);
-	newVersion->setOpenExternalLinks(true);
-	newVersion->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-
 	bottomLayout->addWidget(version, 1, Qt::AlignLeft);
-	bottomLayout->addWidget(newVersion, 1, Qt::AlignLeft);
 	bottomLayout->addWidget(okButton, 0, Qt::AlignRight);
 	bottomLayout->addWidget(cancelButton, 0, Qt::AlignRight);
 
@@ -1141,10 +1021,6 @@ void OBSBasicSettings::AddServer()
 
 void OBSBasicSettings::LoadSettings()
 {
-	if (!canvasDock->newer_version_available.isEmpty()) {
-		newVersion->setText(QString::fromUtf8(obs_module_text("NewVersion")).arg(canvasDock->newer_version_available));
-		newVersion->setVisible(true);
-	}
 	resolution->setCurrentText(QString::number(canvasDock->canvas_width) + "x" + QString::number(canvasDock->canvas_height));
 	bool enable = !obs_output_active(canvasDock->recordOutput) && !obs_output_active(canvasDock->virtualCamOutput);
 	for (auto it = canvasDock->streamOutputs.begin(); it != canvasDock->streamOutputs.end(); ++it) {

@@ -11,6 +11,7 @@
 #include <qpushbutton.h>
 #include <QResizeEvent>
 #include <QStackedWidget>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -91,7 +92,6 @@ class CanvasDock : public QFrame {
 
 private:
 	QPointer<QAction> action;
-	QString newer_version_available;
 	QVBoxLayout *mainLayout;
 	OBSQTDisplay *preview;
 	bool preview_disabled = false;
@@ -102,7 +102,6 @@ private:
 	std::vector<OBSSource> transitions;
 	std::vector<OBSProjector *> projectors;
 	std::unique_ptr<OBSEventFilter> eventFilter;
-	time_t partnerBlockTime = 0;
 
 	std::vector<obs_sceneitem_t *> hoveredPreviewItems;
 	std::vector<obs_sceneitem_t *> selectedItems;
@@ -144,7 +143,20 @@ private:
 	matrix4 invGroupTransform{};
 	bool clearing = false;
 	bool switching = false;
-	obs_scene_t *scene = nullptr;
+	OBSScene scene;
+	bool canvas_idle = false;
+	bool overflowSelectionHidden = false;
+	bool overflowAlwaysVisible = false;
+	gs_eparam_t *overflowImageParam = nullptr;
+	gs_eparam_t *overflowScaleParam = nullptr;
+	gs_eparam_t *solidColorParam = nullptr;
+	vec4 frameSelColor{};
+	vec4 frameCropColor{};
+	vec4 frameHoverColor{};
+	std::vector<obs_sceneitem_t *> frameHovered;
+	obs_sceneitem_t *frameSelectedItem = nullptr;
+	int frameSelectedCount = 0;
+	QElapsedTimer hoverTimer;
 	obs_canvas_t *canvas = nullptr;
 	obs_canvas_t *multiCanvas = nullptr;
 	video_t *multiCanvasVideo = nullptr;
@@ -153,8 +165,8 @@ private:
 	gs_stagesurf_t *stagesurface = nullptr;
 	QPushButton *virtualCamButton;
 	QPushButton *recordButton;
-	QIcon recordActiveIcon = QIcon(":/aitum/media/recording.svg");
-	QIcon recordInactiveIcon = QIcon(":/aitum/media/record.svg");
+	QIcon recordActiveIcon = QIcon(":/vertical/media/recording.svg");
+	QIcon recordInactiveIcon = QIcon(":/vertical/media/record.svg");
 	QPushButton *replayButton;
 	QPushButton *replayEnableButton;
 	QCheckBox *replayEnable;
@@ -163,14 +175,14 @@ private:
 	QTimer recordDurationTimer;
 	QPushButton *streamButton;
 	QPushButton *streamButtonMulti;
-	QIcon streamActiveIcon = QIcon(":/aitum/media/streaming.svg");
-	QIcon streamInactiveIcon = QIcon(":/aitum/media/stream.svg");
+	QIcon streamActiveIcon = QIcon(":/vertical/media/streaming.svg");
+	QIcon streamInactiveIcon = QIcon(":/vertical/media/stream.svg");
 
-	QIcon replayActiveIcon = QIcon(":/aitum/media/backtrack_on.svg");
-	QIcon replayInactiveIcon = QIcon(":/aitum/media/backtrack_off.svg");
+	QIcon replayActiveIcon = QIcon(":/vertical/media/backtrack_on.svg");
+	QIcon replayInactiveIcon = QIcon(":/vertical/media/backtrack_off.svg");
 
-	QIcon virtualCamActiveIcon = QIcon(":/aitum/media/virtual_cam_on.svg");
-	QIcon virtualCamInactiveIcon = QIcon(":/aitum/media/virtual_cam_off.svg");
+	QIcon virtualCamActiveIcon = QIcon(":/vertical/media/virtual_cam_on.svg");
+	QIcon virtualCamInactiveIcon = QIcon(":/vertical/media/virtual_cam_off.svg");
 	QComboBox *scenesCombo = nullptr;
 	QCheckBox *linkedButton = nullptr;
 	CanvasScenesDock *scenesDock = nullptr;
@@ -341,6 +353,8 @@ private:
 	void TryRemux(QString path);
 	void StartStreamOutput(std::vector<StreamServer>::iterator it);
 	void CreateStreamOutput(std::vector<StreamServer>::iterator it);
+	void SetStreamEncoders(std::vector<StreamServer>::iterator it);
+	bool CanvasInUse();
 
 	void StreamButtonMultiMenu(QMenu *menu);
 
@@ -390,6 +404,9 @@ private:
 
 	static bool LogSceneItem(obs_scene_t *, obs_sceneitem_t *item, void *v_val);
 	static void LogFilter(obs_source_t *, obs_source_t *filter, void *v_val);
+
+	void showEvent(QShowEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 
 private slots:
 	void AddSourceFromAction();
@@ -442,7 +459,6 @@ private slots:
 	void SwitchBackToSelectedTransition();
 	void SceneRemoved(const QString name);
 
-	void ApiInfo(QString data);
 	void updateStreamKey(const QString &newStreamKey, int index);
 	void updateStreamServer(const QString &newStreamServer, int index);
 
@@ -460,7 +476,12 @@ public:
 	CanvasScenesDock *GetScenesDock();
 	inline uint32_t GetCanvasWidth() const { return canvas_width; }
 	inline uint32_t GetCanvasHeight() const { return canvas_height; }
-	inline video_t *GetVideo() const { return obs_canvas_get_video(canvas); }
+	void RestoreCanvasSource();
+	inline video_t *GetVideo()
+	{
+		RestoreCanvasSource();
+		return obs_canvas_get_video(canvas);
+	}
 	inline QString GetScene() const { return currentSceneName; }
 	bool LoadStreamOutputs(obs_data_array_t *outputs);
 	obs_data_array_t *SaveStreamOutputs();
@@ -479,7 +500,6 @@ public:
 	bool RecordingActive();
 	bool BacktrackActive();
 	bool VirtualCameraActive();
-	void AskUpdate();
 };
 
 class LockedCheckBox : public QCheckBox {
@@ -496,21 +516,6 @@ class VisibilityCheckBox : public QCheckBox {
 public:
 	VisibilityCheckBox();
 	explicit VisibilityCheckBox(QWidget *parent);
-};
-
-class AspectRatioPixmapLabel : public QLabel {
-	Q_OBJECT
-public:
-	explicit AspectRatioPixmapLabel(QWidget *parent = 0);
-	virtual int heightForWidth(int width) const;
-	virtual QSize sizeHint() const;
-	QPixmap scaledPixmap() const;
-public slots:
-	void setPixmap(const QPixmap &);
-	void resizeEvent(QResizeEvent *);
-
-private:
-	QPixmap pix;
 };
 
 class SceneListWidgetItem : public QListWidgetItem {
