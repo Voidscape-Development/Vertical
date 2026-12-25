@@ -11,6 +11,7 @@
 #include <qpushbutton.h>
 #include <QResizeEvent>
 #include <QStackedWidget>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -146,6 +147,16 @@ private:
 	bool canvas_idle = false;
 	bool overflowSelectionHidden = false;
 	bool overflowAlwaysVisible = false;
+	gs_eparam_t *overflowImageParam = nullptr;
+	gs_eparam_t *overflowScaleParam = nullptr;
+	gs_eparam_t *solidColorParam = nullptr;
+	vec4 frameSelColor{};
+	vec4 frameCropColor{};
+	vec4 frameHoverColor{};
+	std::vector<obs_sceneitem_t *> frameHovered;
+	obs_sceneitem_t *frameSelectedItem = nullptr;
+	int frameSelectedCount = 0;
+	QElapsedTimer hoverTimer;
 	obs_canvas_t *canvas = nullptr;
 	obs_canvas_t *multiCanvas = nullptr;
 	video_t *multiCanvasVideo = nullptr;
@@ -393,6 +404,9 @@ private:
 
 	static bool LogSceneItem(obs_scene_t *, obs_sceneitem_t *item, void *v_val);
 	static void LogFilter(obs_source_t *, obs_source_t *filter, void *v_val);
+
+	void showEvent(QShowEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 
 private slots:
 	void AddSourceFromAction();

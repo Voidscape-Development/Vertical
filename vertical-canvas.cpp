@@ -1410,8 +1410,10 @@ CanvasDock::CanvasDock(obs_data_t *settings, QWidget *parent)
 		if (streamButton->text() != streamButtonText) {
 			streamButton->setText(streamButtonText);
 		}
+		if (streamButtonText.isEmpty() && !obs_output_active(recordOutput)) {
+			recordDurationTimer.stop();
+		}
 	});
-	recordDurationTimer.start();
 
 	replayStatusResetTimer.setInterval(4000);
 	replayStatusResetTimer.setSingleShot(true);
@@ -1853,6 +1855,9 @@ void CanvasDock::DrawOverflow(float scale)
 	}
 
 	if (scene) {
+		gs_effect_t *repeat = obs_get_base_effect(OBS_EFFECT_REPEAT);
+		overflowImageParam = gs_effect_get_param_by_name(repeat, "image");
+		overflowScaleParam = gs_effect_get_param_by_name(repeat, "scale");
 		gs_matrix_push();
 		gs_matrix_scale3f(scale, scale, 1.0f);
 		obs_scene_enum_items(scene, DrawSelectedOverflow, this);
@@ -1925,8 +1930,8 @@ bool CanvasDock::DrawSelectedOverflow(obs_scene_t *scene, obs_sceneitem_t *item,
 	GS_DEBUG_MARKER_BEGIN(GS_DEBUG_COLOR_DEFAULT, "DrawSelectedOverflow");
 
 	gs_effect_t *solid = obs_get_base_effect(OBS_EFFECT_REPEAT);
-	gs_eparam_t *image = gs_effect_get_param_by_name(solid, "image");
-	gs_eparam_t *scale = gs_effect_get_param_by_name(solid, "scale");
+	gs_eparam_t *image = prev->overflowImageParam;
+	gs_eparam_t *scale = prev->overflowScaleParam;
 
 	vec2 s;
 	vec2_set(&s, boxTransform.x.x / 96, boxTransform.y.y / 96);
@@ -2056,6 +2061,22 @@ void CanvasDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 
 	gs_technique_begin(tech);
 	gs_technique_begin_pass(tech, 0);
+
+	// Per-frame state for DrawSelectedItem, so it is not looked up again for every scene item
+	auto toVec4 = [](const QColor &c) {
+		vec4 v;
+		vec4_set(&v, c.redF(), c.greenF(), c.blueF(), 1.0f);
+		return v;
+	};
+	window->frameSelColor = toVec4(window->GetSelectionColor());
+	window->frameCropColor = toVec4(window->GetCropColor());
+	window->frameHoverColor = toVec4(window->GetHoverColor());
+	window->solidColorParam = gs_effect_get_param_by_name(solid, "color");
+	window->frameSelectedCount = 0;
+	{
+		std::lock_guard<std::mutex> lock(window->selectMutex);
+		window->frameHovered.assign(window->hoveredPreviewItems.begin(), window->hoveredPreviewItems.end());
+	}
 
 	if (window->scene && !window->locked) {
 		gs_matrix_push();
@@ -2358,7 +2379,7 @@ void CanvasDock::DrawSpacingHelpers(obs_scene_t *s, float x, float y, float cx, 
 		return;
 	}
 
-	OBSSceneItem item = GetSelectedItem();
+	OBSSceneItem item = frameSelectedCount == 1 ? frameSelectedItem : nullptr;
 	if (!item) {
 		return;
 	}
@@ -2665,6 +2686,13 @@ static void DrawRect(float thickness, vec2 scale)
 
 bool CanvasDock::DrawSelectedItem(obs_scene_t *scene, obs_sceneitem_t *item, void *param)
 {
+	CanvasDock *window = static_cast<CanvasDock *>(param);
+	if (window->scene == scene && obs_sceneitem_selected(item)) {
+		// Remembered for the spacing helpers, which need the single selected top level item
+		window->frameSelectedCount++;
+		window->frameSelectedItem = item;
+	}
+
 	if (obs_sceneitem_locked(item)) {
 		return true;
 	}
@@ -2672,8 +2700,6 @@ bool CanvasDock::DrawSelectedItem(obs_scene_t *scene, obs_sceneitem_t *item, voi
 	if (!SceneItemHasVideo(item)) {
 		return true;
 	}
-
-	CanvasDock *window = static_cast<CanvasDock *>(param);
 
 	if (obs_sceneitem_is_group(item)) {
 		matrix4 mat;
@@ -2691,16 +2717,8 @@ bool CanvasDock::DrawSelectedItem(obs_scene_t *scene, obs_sceneitem_t *item, voi
 
 	float pixelRatio = window->GetDevicePixelRatio();
 
-	bool hovered = false;
-	{
-		std::lock_guard<std::mutex> lock(window->selectMutex);
-		for (size_t i = 0; i < window->hoveredPreviewItems.size(); i++) {
-			if (window->hoveredPreviewItems[i] == item) {
-				hovered = true;
-				break;
-			}
-		}
-	}
+	const auto &frameHovered = window->frameHovered;
+	bool hovered = std::find(frameHovered.begin(), frameHovered.end(), item) != frameHovered.end();
 
 	bool selected = obs_sceneitem_selected(item);
 
@@ -2722,17 +2740,9 @@ bool CanvasDock::DrawSelectedItem(obs_scene_t *scene, obs_sceneitem_t *item, voi
 
 	//main->GetCameraIcon();
 
-	QColor selColor = window->GetSelectionColor();
-	QColor cropColor = window->GetCropColor();
-	QColor hoverColor = window->GetHoverColor();
-
-	vec4 red;
-	vec4 green;
-	vec4 blue;
-
-	vec4_set(&red, selColor.redF(), selColor.greenF(), selColor.blueF(), 1.0f);
-	vec4_set(&green, cropColor.redF(), cropColor.greenF(), cropColor.blueF(), 1.0f);
-	vec4_set(&blue, hoverColor.redF(), hoverColor.greenF(), hoverColor.blueF(), 1.0f);
+	const vec4 &red = window->frameSelColor;
+	const vec4 &green = window->frameCropColor;
+	const vec4 &blue = window->frameHoverColor;
 
 	bool visible = std::all_of(std::begin(bounds), std::end(bounds), [&](const vec3 &b) {
 		vec3 pos;
@@ -2760,8 +2770,7 @@ bool CanvasDock::DrawSelectedItem(obs_scene_t *scene, obs_sceneitem_t *item, voi
 	obs_sceneitem_crop crop;
 	obs_sceneitem_get_crop(item, &crop);
 
-	gs_effect_t *eff = gs_get_effect();
-	gs_eparam_t *colParam = gs_effect_get_param_by_name(eff, "color");
+	gs_eparam_t *colParam = window->solidColorParam;
 
 	gs_effect_set_vec4(colParam, &red);
 
@@ -3709,7 +3718,9 @@ bool CanvasDock::HandleMouseMoveEvent(QMouseEvent *event)
 
 		mouseMoved = true;
 		mousePos = pos;
-	} else {
+	} else if (!hoverTimer.isValid() || hoverTimer.elapsed() >= 16) {
+		// Hit testing walks the whole scene: once per frame is enough for hover feedback
+		hoverTimer.start();
 		vec2 pos = GetMouseEventPos(event);
 		OBSSceneItem item = GetItemAtPos(pos, true);
 
@@ -6833,7 +6844,7 @@ void CanvasDock::DestroyVideo()
 	if (recordOutput && obs_output_get_video_encoder(recordOutput)) {
 		obs_encoder_set_video(obs_output_get_video_encoder(recordOutput), nullptr);
 	}
-	if (virtualCamOutput) {
+	if (virtualCamOutput && !obs_output_active(virtualCamOutput)) {
 		obs_output_set_media(virtualCamOutput, nullptr, obs_get_audio());
 	}
 	for (auto it = streamOutputs.begin(); it != streamOutputs.end(); ++it) {
@@ -6850,7 +6861,7 @@ void CanvasDock::DestroyVideo()
 
 bool CanvasDock::CanvasInUse()
 {
-	if (!preview_disabled || !projectors.empty() || obs_output_active(virtualCamOutput)) {
+	if ((!preview_disabled && isVisible()) || !projectors.empty() || obs_output_active(virtualCamOutput)) {
 		return true;
 	}
 	struct usage {
@@ -6870,6 +6881,18 @@ bool CanvasDock::CanvasInUse()
 			&u);
 	}
 	return u.used;
+}
+
+void CanvasDock::showEvent(QShowEvent *event)
+{
+	QFrame::showEvent(event);
+	RestoreCanvasSource();
+}
+
+void CanvasDock::hideEvent(QHideEvent *event)
+{
+	QFrame::hideEvent(event);
+	DestroyVideo();
 }
 
 void CanvasDock::RestoreCanvasSource()
@@ -7674,6 +7697,7 @@ void CanvasDock::OnRecordStart()
 	recordButton->setChecked(true);
 	recordButton->setIcon(recordActiveIcon);
 	recordButton->setText("00:00");
+	recordDurationTimer.start();
 	recordButton->setChecked(true);
 	CheckReplayBuffer(true);
 }
@@ -7793,6 +7817,7 @@ void CanvasDock::OnStreamStart()
 	streamButton->setChecked(true);
 	streamButton->setIcon(streamActiveIcon);
 	streamButton->setText("00:00");
+	recordDurationTimer.start();
 	streamButton->setChecked(true);
 	CheckReplayBuffer(true);
 }
