@@ -33,15 +33,15 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "tv.aitum.vertical"
+            "bundleId": "io.github.voidscape-development.vertical"
         }
     },
     "name": "vertical-canvas",
     "displayName": "Vertical",
     "version": "1.6.9",
-    "author": "Aitum",
-    "website": "https://aitum.tv",
-    "email": "support@aitum.tv",
+    "author": "Voidscape Development",
+    "website": "https://github.com/Voidscape-Development/Vertical",
+    "email": "",
     "uuids": {
         "windowsApp": "9072EA15-785B-4BD9-8310-68CEECDA2117"
     }

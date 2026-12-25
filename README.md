@@ -1,18 +1,12 @@
 # Vertical Canvas for OBS Studio
 
-Plugin for [OBS Studio](https://github.com/obsproject/obs-studio) to add vertical canvas by [![Aitum logo](media/aitum.png) Aitum](https://aitum.tv)
+Plugin for [OBS Studio](https://github.com/obsproject/obs-studio) to add a vertical canvas.
+
+Forked from [obs-vertical-canvas](https://github.com/Aitum/obs-vertical-canvas) by Aitum and Exeldro, licensed under GPL-2.0.
 
 # Support
 
-Currently supported distributions can be found at:
-
-* Aitum Website: https://aitum.tv/vertical
-* GitHub: https://github.com/Aitum/obs-vertical-canvas
-* Flatpak: https://github.com/flathub/com.obsproject.Studio.Plugin.VerticalCanvas
-
-For support, please see our troubleshooter: https://l.aitum.tv/vh
-
-If this does not solve your issue, please use the relevant channel on our [Discord server](https://aitum.tv/discord).
+Please report problems on the [issue tracker](https://github.com/Voidscape-Development/Vertical/issues).
 
 # Build
 - In-tree build

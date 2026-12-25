@@ -39,7 +39,7 @@
 #endif
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_AUTHOR("Aitum");
+OBS_MODULE_AUTHOR("Voidscape Development");
 OBS_MODULE_USE_DEFAULT_LOCALE("vertical-canvas", "en-US")
 
 #define HANDLE_RADIUS 4.0f
@@ -630,21 +630,21 @@ bool obs_module_load(void)
 	obs_register_source(&multi_canvas_source);
 
 	auto ph = obs_get_proc_handler();
-	proc_handler_add(ph, "void aitum_vertical_get_video(in int width, in int height, out ptr video)", get_video, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_get_stream_settings(in int width, in int height, out ptr outputs)",
+	proc_handler_add(ph, "void vertical_get_video(in int width, in int height, out ptr video)", get_video, nullptr);
+	proc_handler_add(ph, "void vertical_get_stream_settings(in int width, in int height, out ptr outputs)",
 			 get_stream_settings, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_set_stream_settings(in int width, in int height, in ptr outputs)",
+	proc_handler_add(ph, "void vertical_set_stream_settings(in int width, in int height, in ptr outputs)",
 			 set_stream_settings, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_get_stream_output(in int width, in int height, in string name, out ptr output)",
+	proc_handler_add(ph, "void vertical_get_stream_output(in int width, in int height, in string name, out ptr output)",
 			 get_stream_output, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_start_stream_output(in int width, in int height, in string name)",
+	proc_handler_add(ph, "void vertical_start_stream_output(in int width, in int height, in string name)",
 			 start_stream_output, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_stop_stream_output(in int width, in int height, in string name)",
+	proc_handler_add(ph, "void vertical_stop_stream_output(in int width, in int height, in string name)",
 			 stop_stream_output, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_add_chapter(in int width, in int height, in string chapter_name)", add_chapter,
+	proc_handler_add(ph, "void vertical_add_chapter(in int width, in int height, in string chapter_name)", add_chapter,
 			 nullptr);
-	proc_handler_add(ph, "void aitum_vertical_get_scene(in int width, in int height, out string scene)", get_scene, nullptr);
-	proc_handler_add(ph, "void aitum_vertical_switch_scene(in int width, in int height, in string scene)", switch_scene,
+	proc_handler_add(ph, "void vertical_get_scene(in int width, in int height, out string scene)", get_scene, nullptr);
+	proc_handler_add(ph, "void vertical_switch_scene(in int width, in int height, in string scene)", switch_scene,
 			 nullptr);
 
 	return true;
@@ -691,7 +691,7 @@ void obs_module_post_load(void)
 	obs_data_array_release(canvas);
 
 	if (!vendor) {
-		vendor = obs_websocket_register_vendor("aitum-vertical-canvas");
+		vendor = obs_websocket_register_vendor("vertical-canvas");
 	}
 	if (!vendor) {
 		return;
@@ -5186,12 +5186,22 @@ bool CanvasDock::StartVideo()
 	obs_frontend_get_canvases(&cl);
 	for (size_t i = 0; i < cl.canvases.num; i++) {
 		const char *name = obs_canvas_get_name(cl.canvases.array[i]);
-		if ((strcmp(name, CANVAS_NAME) == 0 || strcmp(name, LEGACY_CANVAS_NAME) == 0) &&
-		    !obs_canvas_removed(cl.canvases.array[i])) {
+		if (obs_canvas_removed(cl.canvases.array[i])) {
+			continue;
+		}
+		if (strcmp(name, CANVAS_NAME) == 0) {
+			obs_canvas_release(c);
 			c = obs_canvas_get_ref(cl.canvases.array[i]);
-			obs_canvas_set_name(c, CANVAS_NAME);
 			break;
 		}
+		if (!c && strcmp(name, LEGACY_CANVAS_NAME) == 0) {
+			c = obs_canvas_get_ref(cl.canvases.array[i]);
+		}
+	}
+	if (c && strcmp(obs_canvas_get_name(c), LEGACY_CANVAS_NAME) == 0) {
+		// Existing setup: take over the canvas and its scenes
+		blog(LOG_INFO, "[Vertical Canvas] Migrating canvas '" LEGACY_CANVAS_NAME "' to '" CANVAS_NAME "'");
+		obs_canvas_set_name(c, CANVAS_NAME);
 	}
 	obs_frontend_canvas_list_free(&cl);
 	if (canvas) {
@@ -6464,9 +6474,8 @@ static void set_audio_encoder(obs_output_t *output, obs_encoder_t *enc)
 
 void CanvasDock::SetStreamEncoders(std::vector<StreamServer>::iterator it)
 {
-	const bool advanced = it->settings && obs_data_get_bool(it->settings, "advanced") && obs_get_module("aitum-multistream");
-	blog(LOG_INFO, "[Vertical Canvas] Start output '%s'%s", it->name.c_str(),
-	     advanced ? " with multistream advanced settings" : "");
+	const bool advanced = it->settings && obs_data_get_bool(it->settings, "advanced");
+	blog(LOG_INFO, "[Vertical Canvas] Start output '%s'%s", it->name.c_str(), advanced ? " with advanced settings" : "");
 	const char *venc_name = advanced ? obs_data_get_string(it->settings, "video_encoder") : "";
 	if (!*venc_name) {
 		set_video_encoder(it->output, GetStreamVideoEncoder());
