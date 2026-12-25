@@ -2025,15 +2025,13 @@ void CanvasDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 
 	window->DrawBackdrop(newCX, newCY);
 
-	const bool previous = gs_set_linear_srgb(true);
-
 	gs_ortho(0.0f, float(sourceCX), 0.0f, float(sourceCY), -100.0f, 100.0f);
 	gs_set_viewport(x, y, (int)newCX, (int)newCY);
 	if (window->canvas) {
-		obs_canvas_render(window->canvas);
+		// Draw the frame the canvas already rendered instead of rendering the scene a second time
+		obs_render_canvas_texture_src_color_only(window->canvas);
 	}
-
-	gs_set_linear_srgb(previous);
+	gs_load_vertexbuffer(nullptr);
 
 	gs_ortho(float(-x), newCX + float(x), float(-y), newCY + float(y), -100.0f, 100.0f);
 	gs_reset_viewport();
@@ -5342,6 +5340,7 @@ void CanvasDock::StartVirtualCam()
 				multiCanvas = obs_canvas_create("multiCanvas", nullptr, DEVICE);
 			}
 		}
+		RestoreCanvasSource();
 		if (!multiCanvasSource) {
 			multiCanvasSource =
 				obs_source_create_private("vertical_multi_canvas_source", "vertical_multi_canvas_source", nullptr);

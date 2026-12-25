@@ -9,7 +9,6 @@ struct multi_canvas_info {
 	DARRAY(obs_canvas_t *) canvas;
 	DARRAY(uint32_t) widths;
 	DARRAY(uint32_t) heights;
-	DARRAY(gs_texrender_t *) renders;
 };
 
 const char *multi_canvas_get_name(void *type_data)
@@ -33,10 +32,6 @@ void multi_canvas_destroy(void *data)
 	da_free(mc->canvas);
 	da_free(mc->widths);
 	da_free(mc->heights);
-	for (size_t i = 0; i < mc->renders.num; i++) {
-		gs_texrender_destroy(mc->renders.array[i]);
-	}
-	da_free(mc->renders);
 	obs_leave_graphics();
 	bfree(data);
 }
@@ -59,6 +54,7 @@ bool view_get_height(void *data, struct obs_video_info *ovi)
 
 static void multi_canvas_video_render(void *data, gs_effect_t *effect)
 {
+	UNUSED_PARAMETER(effect);
 	struct multi_canvas_info *mc = data;
 	gs_matrix_push();
 	obs_render_main_texture();
@@ -67,47 +63,8 @@ static void multi_canvas_video_render(void *data, gs_effect_t *effect)
 	obs_get_video_info(&ovi);
 	gs_matrix_translate3f((float)ovi.base_width, 0.0f, 0.0f);
 
-	effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
-
 	for (size_t i = 0; i < mc->canvas.num; i++) {
-		obs_canvas_t *canvas = mc->canvas.array[i];
-		const enum gs_color_format format = gs_get_format_from_space(gs_get_color_space());
-		if (gs_texrender_get_format(mc->renders.array[i]) != format) {
-			gs_texrender_destroy(mc->renders.array[i]);
-			mc->renders.array[i] = gs_texrender_create(format, GS_ZS_NONE);
-		}
-
-		gs_texrender_reset(mc->renders.array[i]);
-		gs_blend_state_push();
-		gs_blend_function(GS_BLEND_ONE, GS_BLEND_ZERO);
-		if (gs_texrender_begin_with_color_space(mc->renders.array[i], mc->widths.array[i], mc->heights.array[i],
-							gs_get_color_space())) {
-
-			struct vec4 clear_color;
-
-			vec4_zero(&clear_color);
-			gs_clear(GS_CLEAR_COLOR, &clear_color, 0.0f, 0);
-			gs_ortho(0.0f, (float)mc->widths.array[i], 0.0f, (float)mc->heights.array[i], -100.0f, 100.0f);
-
-			obs_canvas_render(canvas);
-
-			gs_texrender_end(mc->renders.array[i]);
-		}
-		gs_blend_state_pop();
-
-		gs_texture_t *tex = gs_texrender_get_texture(mc->renders.array[i]);
-		if (tex) {
-			const bool previous = gs_framebuffer_srgb_enabled();
-			gs_enable_framebuffer_srgb(true);
-
-			gs_effect_set_texture_srgb(gs_effect_get_param_by_name(effect, "image"), tex);
-
-			while (gs_effect_loop(effect, "Draw"))
-				gs_draw_sprite(tex, 0, mc->widths.array[i], mc->heights.array[i]);
-
-			gs_enable_framebuffer_srgb(previous);
-		}
-
+		obs_render_canvas_texture(mc->canvas.array[i]);
 		gs_matrix_translate3f((float)mc->widths.array[i], 0.0f, 0.0f);
 	}
 	gs_matrix_pop();
@@ -153,8 +110,6 @@ void multi_canvas_source_add_canvas(void *data, obs_canvas_t *canvas, uint32_t w
 	da_push_back(mc->widths, &width);
 	da_push_back(mc->heights, &height);
 	da_push_back(mc->canvas, &canvas);
-	gs_texrender_t *render = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-	da_push_back(mc->renders, &render);
 
 	multi_canvas_update_size(mc);
 	obs_leave_graphics();
@@ -166,11 +121,9 @@ void multi_canvas_source_remove_canvas(void *data, obs_canvas_t *canvas)
 	obs_enter_graphics();
 	for (size_t i = 0; i < mc->canvas.num; i++) {
 		if (mc->canvas.array[i] == canvas) {
-			gs_texrender_destroy(mc->renders.array[i]);
 			da_erase(mc->canvas, i);
 			da_erase(mc->widths, i);
 			da_erase(mc->heights, i);
-			da_erase(mc->renders, i);
 			break;
 		}
 	}

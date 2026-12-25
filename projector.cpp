@@ -171,7 +171,7 @@ void OBSProjector::OBSRender(void *data, uint32_t cx, uint32_t cy)
 
 	startRegion(x, y, newCX, newCY, 0.0f, float(targetCX), 0.0f, float(targetCY));
 
-	obs_canvas_render(canvas);
+	obs_render_canvas_texture(canvas);
 
 	endRegion();
 }
