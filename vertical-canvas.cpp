@@ -6,7 +6,6 @@
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
-#include <QDesktopServices>
 
 #include <QGuiApplication>
 #include <QLineEdit>
@@ -15,7 +14,6 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QPushButton>
 #include <QTimer>
 #include <QToolBar>
@@ -35,9 +33,6 @@
 #include "util/dstr.h"
 #include "util/platform.h"
 #include "util/util.hpp"
-extern "C" {
-#include "file-updater.h"
-}
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -166,10 +161,6 @@ void frontend_event(obs_frontend_event event, void *private_data)
 			it->LoadScenes();
 			it->LogScenes();
 			it->FinishLoading();
-		}
-		if (!canvas_docks.empty()) {
-			auto cd = canvas_docks.front();
-			cd->AskUpdate();
 		}
 	} else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED) {
 		for (const auto &it : canvas_docks) {
@@ -618,24 +609,6 @@ void vendor_request_unpause_recording(obs_data_t *request_data, obs_data_t *resp
 	obs_data_set_bool(response_data, "success", false);
 }
 
-update_info_t *version_update_info = nullptr;
-
-bool version_info_downloaded(void *param, struct file_download_data *file)
-{
-	UNUSED_PARAMETER(param);
-	if (!file || !file->buffer.num) {
-		return true;
-	}
-	for (const auto &it : canvas_docks) {
-		QMetaObject::invokeMethod(it, "ApiInfo", Q_ARG(QString, QString::fromUtf8((const char *)file->buffer.array)));
-	}
-	if (version_update_info) {
-		update_info_destroy(version_update_info);
-		version_update_info = nullptr;
-	}
-	return true;
-}
-
 bool obs_module_load(void)
 {
 	if (obs_get_module("aitum-stream-suite")) {
@@ -710,15 +683,6 @@ void obs_module_post_load(void)
 	}
 	obs_data_array_release(canvas);
 
-	std::string url = "https://api.aitum.tv/plugin/vertical?version=" PROJECT_VERSION;
-	const char *pguid = config_get_string(obs_frontend_get_app_config(), "General", "InstallGUID");
-	if (pguid) {
-		url += "&uuid=";
-		url += pguid;
-	}
-
-	version_update_info = update_info_create_single("[Vertical Canvas]", "OBS", url.c_str(), version_info_downloaded, nullptr);
-
 	if (!vendor) {
 		vendor = obs_websocket_register_vendor("aitum-vertical-canvas");
 	}
@@ -774,10 +738,6 @@ void obs_module_unload(void)
 		obs_websocket_vendor_unregister_request(vendor, "unpause_recording");
 	}
 	obs_frontend_remove_event_callback(frontend_event, nullptr);
-	if (version_update_info) {
-		update_info_destroy(version_update_info);
-		version_update_info = nullptr;
-	}
 }
 
 MODULE_EXPORT const char *obs_module_description(void)
@@ -1022,7 +982,6 @@ CanvasDock::CanvasDock(obs_data_t *settings, QWidget *parent)
 		obs_data_set_bool(settings, "backtrack", true);
 		first_time = true;
 	}
-	partnerBlockTime = (time_t)obs_data_get_int(settings, "partner_block");
 	canvas_width = (uint32_t)obs_data_get_int(settings, "width");
 	if ((canvas_width & 1) == 1) {
 		canvas_width++;
@@ -1459,39 +1418,6 @@ CanvasDock::CanvasDock(obs_data_t *settings, QWidget *parent)
 	configButton->setToolTip(QString::fromUtf8(obs_module_text("VerticalSettings")));
 	connect(configButton, SIGNAL(clicked()), this, SLOT(ConfigButtonClicked()));
 	buttonRow->addWidget(configButton);
-
-	auto aitumButtonGroupLayout = new QHBoxLayout();
-	aitumButtonGroupLayout->setContentsMargins(0, 0, 0, 0);
-	aitumButtonGroupLayout->setSpacing(0);
-
-	auto contributeButton = new QPushButton;
-	contributeButton->setMinimumHeight(30);
-	QPixmap pixmap(32, 32);
-	pixmap.fill(Qt::transparent);
-
-	QPainter painter(&pixmap);
-	QFont font = painter.font();
-	font.setPixelSize(32);
-	painter.setFont(font);
-	painter.drawText(pixmap.rect(), Qt::AlignCenter, "❤️");
-	contributeButton->setIcon(QIcon(pixmap));
-	contributeButton->setToolTip(QString::fromUtf8(obs_module_text("VerticalDonate")));
-	contributeButton->setStyleSheet(
-		QString::fromUtf8("QPushButton{ border-top-right-radius: 0; border-bottom-right-radius: 0;}"));
-	QPushButton::connect(contributeButton, &QPushButton::clicked,
-			     [] { QDesktopServices::openUrl(QUrl("https://aitum.tv/contribute")); });
-
-	aitumButtonGroupLayout->addWidget(contributeButton);
-
-	auto aitumButton = new QPushButton;
-	aitumButton->setMinimumHeight(30);
-	aitumButton->setIcon(QIcon(":/aitum/media/aitum.png"));
-	aitumButton->setToolTip(QString::fromUtf8("https://aitum.tv"));
-	aitumButton->setStyleSheet(QString::fromUtf8("QPushButton{border-top-left-radius: 0; border-bottom-left-radius: 0;}"));
-	connect(aitumButton, &QPushButton::clicked, [] { QDesktopServices::openUrl(QUrl("https://aitum.tv")); });
-	aitumButtonGroupLayout->addWidget(aitumButton);
-
-	buttonRow->addLayout(aitumButtonGroupLayout);
 
 	setStyleSheet(QString::fromUtf8("QPushButton{padding-left: 4px; padding-right: 4px;}"));
 
@@ -2392,7 +2318,7 @@ static obs_source_t *CreateLabel(float pixelRatio, int i)
 
 	struct dstr name;
 	dstr_init(&name);
-	dstr_printf(&name, "Aitum Vertical Preview spacing label %d", i);
+	dstr_printf(&name, "Vertical Preview spacing label %d", i);
 	OBSSource txtSource = obs_source_create_private(text_source_id, name.array, settings);
 	dstr_free(&name);
 	return txtSource;
@@ -7178,7 +7104,6 @@ obs_data_t *CanvasDock::SaveSettings()
 
 	obs_data_set_int(save_data, "width", canvas_width);
 	obs_data_set_int(save_data, "height", canvas_height);
-	obs_data_set_int(save_data, "partner_block", partnerBlockTime);
 	obs_data_set_bool(save_data, "preview_disabled", preview_disabled);
 	obs_data_set_bool(save_data, "virtual_cam_warned", virtual_cam_warned);
 	obs_data_set_int(save_data, "streaming_video_bitrate", streamingVideoBitrate);
@@ -8622,119 +8547,6 @@ void CanvasDock::Nudge(int dist, MoveDir dir)
 	obs_scene_enum_items(scene, nudge_callback, &offset);
 }
 
-void RemoveWidget(QWidget *widget);
-
-void RemoveLayoutItem(QLayoutItem *item)
-{
-	if (!item) {
-		return;
-	}
-	RemoveWidget(item->widget());
-	if (item->layout()) {
-		while (QLayoutItem *item2 = item->layout()->takeAt(0)) {
-			RemoveLayoutItem(item2);
-		}
-	}
-	delete item;
-}
-
-void RemoveWidget(QWidget *widget)
-{
-	if (!widget) {
-		return;
-	}
-	if (widget->layout()) {
-		auto l = widget->layout();
-		QLayoutItem *item;
-		while (l->count() > 0 && (item = l->takeAt(0))) {
-			RemoveLayoutItem(item);
-		}
-		delete l;
-	}
-	delete widget;
-}
-
-void CanvasDock::ApiInfo(QString info)
-{
-	auto d = obs_data_create_from_json(info.toUtf8().constData());
-	if (!d) {
-		return;
-	}
-	auto data_obj = obs_data_get_obj(d, "data");
-	obs_data_release(d);
-	if (!data_obj) {
-		return;
-	}
-	auto version = obs_data_get_string(data_obj, "version");
-	int major;
-	int minor;
-	int patch;
-	if (sscanf(version, "%d.%d.%d", &major, &minor, &patch) == 3) {
-		auto sv = MAKE_SEMANTIC_VERSION(major, minor, patch);
-		if (sv > MAKE_SEMANTIC_VERSION(PROJECT_VERSION_MAJOR, PROJECT_VERSION_MINOR, PROJECT_VERSION_PATCH)) {
-			newer_version_available = QString::fromUtf8(version);
-			configButton->setStyleSheet(QString::fromUtf8("background: rgb(192,128,0);"));
-		}
-	}
-	time_t current_time = time(nullptr);
-	if (current_time < partnerBlockTime || current_time - partnerBlockTime > 1209600) {
-		obs_data_array_t *blocks = obs_data_get_array(data_obj, "partnerBlocks");
-		size_t count = obs_data_array_count(blocks);
-		size_t added_count = 0;
-		for (size_t i = count; i > 0; i--) {
-			obs_data_t *block = obs_data_array_item(blocks, i - 1);
-			auto block_type = obs_data_get_string(block, "type");
-			QBoxLayout *layout = nullptr;
-			if (strcmp(block_type, "LINK") == 0) {
-				auto button = new QPushButton(QString::fromUtf8(obs_data_get_string(block, "label")));
-				button->setStyleSheet(QString::fromUtf8(obs_data_get_string(block, "qss")));
-				auto url = QString::fromUtf8(obs_data_get_string(block, "data"));
-				connect(button, &QPushButton::clicked, [url] { QDesktopServices::openUrl(QUrl(url)); });
-				auto buttonRow = new QHBoxLayout;
-				buttonRow->addWidget(button);
-				layout = buttonRow;
-
-			} else if (strcmp(block_type, "IMAGE") == 0) {
-				auto image_data = QString::fromUtf8(obs_data_get_string(block, "data"));
-				if (image_data.startsWith("data:image/")) {
-					auto pos = image_data.indexOf(";");
-					auto format = image_data.mid(11, pos - 11);
-					QImage image;
-					if (image.loadFromData(QByteArray::fromBase64(image_data.mid(pos + 7).toUtf8().constData()),
-							       format.toUtf8().constData())) {
-						auto label = new AspectRatioPixmapLabel;
-						label->setPixmap(QPixmap::fromImage(image));
-						label->setAlignment(Qt::AlignCenter);
-						label->setStyleSheet(QString::fromUtf8(obs_data_get_string(block, "qss")));
-						auto labelRow = new QHBoxLayout;
-						labelRow->addWidget(label, 1, Qt::AlignCenter);
-						layout = labelRow;
-					}
-				}
-			}
-			if (layout) {
-				added_count++;
-				if (i == 1) {
-					auto closeButton = new QPushButton("🞫");
-					connect(closeButton, &QPushButton::clicked, [this, added_count] {
-						for (size_t j = 0; j < added_count; j++) {
-							auto item = mainLayout->takeAt(2);
-							RemoveLayoutItem(item);
-						}
-						partnerBlockTime = time(nullptr);
-						SaveSettings();
-					});
-					layout->addWidget(closeButton);
-				}
-				mainLayout->insertLayout(2, layout, 0);
-			}
-			obs_data_release(block);
-		}
-		obs_data_array_release(blocks);
-	}
-	obs_data_release(data_obj);
-}
-
 void CanvasDock::ProfileChanged()
 {
 	for (auto it = streamOutputs.begin(); it != streamOutputs.end(); ++it) {
@@ -9176,7 +8988,7 @@ void CanvasDock::save_load(obs_data_t *save_data, bool saving, void *param)
 void CanvasDock::LogScenes()
 {
 	blog(LOG_INFO, "------------------------------------------------");
-	blog(LOG_INFO, "[Aitum Vertical] Canvas '%s' scenes:", obs_canvas_get_name(canvas));
+	blog(LOG_INFO, "[Vertical Canvas] Canvas '%s' scenes:", obs_canvas_get_name(canvas));
 	if (scenesDock && scenesDock->sceneList) {
 		for (int j = 0; j < scenesDock->sceneList->count(); j++) {
 			auto item = scenesDock->sceneList->item(j);
@@ -9275,63 +9087,6 @@ void CanvasDock::LogFilter(obs_source_t *, obs_source_t *filter, void *v_val)
 	blog(LOG_INFO, "%s- filter: '%s' (%s)", indent.c_str(), name, id);
 }
 
-void CanvasDock::AskUpdate()
-{
-	if (newer_version_available.isEmpty()) {
-		return;
-	}
-	auto parts = newer_version_available.split(".");
-	if (parts.count() < 3) {
-		return;
-	}
-	int major = parts.value(0).toInt();
-	int minor = parts.value(1).toInt();
-	int patch = parts.value(2).toInt();
-	auto sv = MAKE_SEMANTIC_VERSION(major, minor, patch);
-
-	char *path = obs_module_config_path("config.json");
-	if (!path) {
-		return;
-	}
-
-	obs_data_t *config = obs_data_create_from_json_file_safe(path, "bak");
-
-	auto skip_version = config ? obs_data_get_int(config, "skip_version") : 0;
-	if (sv == skip_version) {
-		obs_data_release(config);
-		bfree(path);
-		return;
-	}
-
-	auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
-
-	QMessageBox mb(QMessageBox::Question, QString::fromUtf8(obs_frontend_get_locale_string("Updater.Title")),
-		       QString::fromUtf8(obs_frontend_get_locale_string("Updater.Text")) + " " +
-			       QString::fromUtf8(obs_module_text("VerticalCanvas")) + " " + newer_version_available,
-		       QMessageBox::StandardButtons(), main_window);
-	auto update = mb.addButton(QString::fromUtf8(obs_frontend_get_locale_string("Updater.UpdateNow")), QMessageBox::YesRole);
-	auto remind =
-		mb.addButton(QString::fromUtf8(obs_frontend_get_locale_string("Updater.RemindMeLater")), QMessageBox::RejectRole);
-	auto skip = mb.addButton(QString::fromUtf8(obs_frontend_get_locale_string("Updater.Skip")), QMessageBox::NoRole);
-	mb.setDefaultButton(remind);
-	mb.exec();
-	if (mb.clickedButton() == update) {
-		QDesktopServices::openUrl(QUrl(QString::fromUtf8("https://aitum.tv/download/vertical")));
-	} else if (mb.clickedButton() == skip) {
-		if (!config) {
-			config = obs_data_create();
-		}
-		obs_data_set_int(config, "skip_version", sv);
-		if (obs_data_save_json_safe(config, path, "tmp", "bak")) {
-			blog(LOG_INFO, "[Vertical Canvas] Saved settings");
-		} else {
-			blog(LOG_ERROR, "[Vertical Canvas] Failed saving settings");
-		}
-	}
-	obs_data_release(config);
-	bfree(path);
-}
-
 static bool copy_save_functions = false;
 static void (*obs_frontend_copy_sceneitem_func)(obs_sceneitem_t *item) = nullptr;
 static bool (*obs_frontend_can_paste_sceneitem_func)(bool duplicate) = nullptr;
@@ -9388,42 +9143,6 @@ VisibilityCheckBox::VisibilityCheckBox()
 }
 
 VisibilityCheckBox::VisibilityCheckBox(QWidget *parent) : QCheckBox(parent) {}
-
-AspectRatioPixmapLabel::AspectRatioPixmapLabel(QWidget *parent) : QLabel(parent)
-{
-	setMinimumSize(1, 1);
-	setScaledContents(false);
-}
-
-void AspectRatioPixmapLabel::setPixmap(const QPixmap &p)
-{
-	pix = p;
-	QLabel::setPixmap(scaledPixmap());
-}
-
-int AspectRatioPixmapLabel::heightForWidth(int width) const
-{
-	return pix.isNull() ? height() : (pix.height() * width) / pix.width();
-}
-
-QSize AspectRatioPixmapLabel::sizeHint() const
-{
-	int w = width();
-	return QSize(w, heightForWidth(w));
-}
-
-QPixmap AspectRatioPixmapLabel::scaledPixmap() const
-{
-	return pix.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-}
-
-void AspectRatioPixmapLabel::resizeEvent(QResizeEvent *e)
-{
-	UNUSED_PARAMETER(e);
-	if (!pix.isNull()) {
-		QLabel::setPixmap(scaledPixmap());
-	}
-}
 
 SceneListWidgetItem::SceneListWidgetItem(const QString &text, QListWidget *listview, int order)
 	: QListWidgetItem(text, listview),
